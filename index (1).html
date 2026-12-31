@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Code Playground</title>
+<meta name="claude:search" content="A beginner code playground for writing and running HTML and Python. It has a code editor, a Run button, a web preview, an output console and short practice lessons. It works on phones and computers.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16181d;--mut:#5d6472;--line:#d8dce3;--acc:#2451d6;--code:#111520;--ct:#e8ecf5}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f14;--card:#171a22;--ink:#eef0f5;--mut:#9aa2b1;--line:#2b303c;--acc:#6f93ff;--code:#080a0f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:12px}h1{font-size:20px;margin:4px 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
+button,select{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button.on,#run{background:var(--acc);border-color:var(--acc);color:#fff}select{flex:1;min-width:0}
+.grid{display:grid;gap:12px}@media(min-width:800px){.grid{grid-template-columns:1fr 1fr}}
+.grid>*{min-width:0}
+textarea,#out,iframe{width:100%;height:42vh;min-height:260px;border-radius:10px;border:1px solid var(--line)}
+@media(min-width:800px){textarea,#out,iframe{height:65vh}}
+textarea,#out{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--code);color:var(--ct);padding:12px}
+textarea{resize:vertical;white-space:pre;tab-size:4}#out{overflow:auto;white-space:pre-wrap;margin:0}
+iframe{background:#fff}#tip{color:var(--mut);margin:0 0 10px}
+#ask{display:flex;gap:8px;margin-top:8px}#ask input{flex:1;min-width:0;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--acc);background:var(--card);color:var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>My Code Playground</h1>
+<div class="bar"><button id="t-py" class="on">Python</button><button id="t-html">HTML</button><select id="lesson" aria-label="Lesson"></select></div>
+<p id="tip"></p>
+<div class="bar"><button id="run">▶ Run</button><button id="indent">Indent</button><button id="copy">Copy</button><button id="reset">Reset lesson</button></div>
+<div class="grid">
+<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Code editor"></textarea>
+<div><pre id="out" aria-live="polite">Press Run to see your output.</pre><iframe id="view" sandbox="allow-scripts" title="Web preview" hidden></iframe>
+<form id="ask" hidden><input id="answer" aria-label="Your answer" placeholder="Type your answer"><button>Enter</button></form></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+<script>
+const L={
+py:[
+["1. Say hello","Change the name, then press Run.",'name = "friend"\nprint("Hello, " + name + "!")\nprint(2 + 3 * 4)\n'],
+["2. Ask a question","input() waits for you to type an answer under the output.",'name = input("What is your name? ")\nage = int(input("How old are you? "))\nprint("Hi", name)\nprint("Next year you will be", age + 1)\n'],
+["3. Loops","A loop repeats code. Try making it print the 7 times table.",'for i in range(1, 13):\n    print(i, "x 2 =", i * 2)\n'],
+["4. Secret codes","A Caesar cipher shifts each letter. This is your first cryptography. Try another key.",'def caesar(text, key):\n    result = ""\n    for c in text:\n        if "a" <= c <= "z":\n            result += chr((ord(c) - ord("a") + key) % 26 + ord("a"))\n        else:\n            result += c\n    return result\n\nsecret = caesar("hello world", 3)\nprint(secret)\nprint(caesar(secret, -3))\n'],
+["Free play","Write anything you like.",""]],
+html:[
+["1. First page","Change the heading and the text, then press Run.",'<h1>My first page</h1>\n<p>I am learning to code.</p>\n<ul>\n  <li>Python</li>\n  <li>HTML</li>\n</ul>\n'],
+["2. Add style","CSS controls how things look. Try other colors.",'<style>\n  body { font-family: sans-serif; background: #eef4ff; }\n  h1 { color: darkblue; }\n</style>\n<h1>Styled page</h1>\n<p>Much nicer.</p>\n'],
+["3. Make it react","JavaScript makes the page respond to you.",'<button id="b">Tap me</button>\n<p id="p">0 taps</p>\n<script>\n  let n = 0;\n  b.onclick = () => p.textContent = ++n + " taps";\n<\/script>\n'],
+["Free play","Write anything you like.",""]]};
+const $=id=>document.getElementById(id),code=$("code"),out=$("out"),view=$("view");
+let mode="py",idx={py:0,html:0},saved={},run=0,pending=null;
+try{saved=JSON.parse(localStorage.getItem("playground"))||{}}catch(e){}
+const key=()=>mode+idx[mode];
+const persist=()=>{try{localStorage.setItem("playground",JSON.stringify(saved))}catch(e){}};
+function stop(){run++;pending=null;$("ask").hidden=true}
+function load(){
+  stop();const l=L[mode][idx[mode]];
+  code.value=saved[key()]??l[2];$("tip").textContent=l[1];
+  out.textContent="Press Run to see your output.";view.srcdoc="";
+  out.hidden=mode!=="py";view.hidden=mode!=="html";
+  $("lesson").innerHTML=L[mode].map((x,i)=>`<option value="${i}">${x[0]}</option>`).join("");
+  $("lesson").value=idx[mode];
+  for(const m of["py","html"])$("t-"+m).classList.toggle("on",m===mode);
+}
+$("t-py").onclick=()=>{mode="py";load()};
+$("t-html").onclick=()=>{mode="html";load()};
+$("lesson").onchange=e=>{idx[mode]=+e.target.value;load()};
+code.oninput=()=>{saved[key()]=code.value;persist()};
+function insert(t){code.setRangeText(t,code.selectionStart,code.selectionEnd,"end");code.oninput()}
+code.onkeydown=e=>{
+  if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();$("run").click()}
+  else if(e.key==="Enter"){e.preventDefault();const line=code.value.slice(0,code.selectionStart).split("\n").pop();insert("\n"+line.match(/^\s*/)[0]+(mode==="py"&&line.trim().endsWith(":")?"    ":""))}
+};
+$("indent").onclick=()=>{code.focus();insert("    ")};
+$("copy").onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(code.value);b.textContent="Copied"}catch(x){code.select();b.textContent="Selected, copy it"}setTimeout(()=>b.textContent="Copy",1500)};
+let armed=0;
+$("reset").onclick=e=>{const b=e.target;if(!armed){b.textContent="Tap again to reset";armed=setTimeout(()=>{armed=0;b.textContent="Reset lesson"},2500);return}clearTimeout(armed);armed=0;b.textContent="Reset lesson";delete saved[key()];persist();load()};
+$("ask").onsubmit=e=>{e.preventDefault();if(!pending)return;const v=$("answer").value;out.textContent+=v+"\n";$("ask").hidden=true;const f=pending;pending=null;f(v)};
+$("run").onclick=()=>{
+  stop();
+  if(mode==="html"){view.srcdoc="";setTimeout(()=>view.srcdoc=code.value,0);return}
+  if(!window.Sk){out.textContent="Python could not load. Check your internet connection and reload.";return}
+  const id=run,src=code.value;out.textContent="";
+  Sk.configure({__future__:Sk.python3,execLimit:5000,yieldLimit:100,
+    output:t=>{if(id===run){out.textContent=(out.textContent+t).slice(-20000);out.scrollTop=out.scrollHeight}},
+    read:f=>{if(!Sk.builtinFiles?.files[f])throw"File not found: '"+f+"'";return Sk.builtinFiles.files[f]},
+    inputfunTakesPrompt:true,
+    inputfun:p=>new Promise(res=>{if(id!==run)return;out.textContent+=p;pending=v=>{Sk.execStart=new Date();res(v)};$("answer").value="";$("ask").hidden=false;$("answer").focus()})});
+  Sk.execStart=new Date();
+  Sk.misceval.asyncToPromise(()=>Sk.importMainWithBody("<stdin>",false,src,true))
+    .then(()=>{if(id===run&&!out.textContent)out.textContent="Done. Nothing was printed."})
+    .catch(err=>{if(id===run)out.textContent+="\n"+err.toString()});
+};
+load();
+</script>
+</body>
+</html>
